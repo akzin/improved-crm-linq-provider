@@ -62,7 +62,11 @@ namespace Akzin.Crm.Linq.Fetch
             var expression = queryModelVisitor.QueryExpression;
             int? topCount = expression.TopCount;
 
-            if (expression.PageInfo.PageNumber == 0)
+            // NB: moderne platform-pipeline weigert TopCount gecombineerd met PageInfo
+            // ("The Top.Count = X can't be specified with pagingInfo"). Alleen PageNumber
+            // zetten als er géén TopCount is (page-based paging). Bij TopCount haalt de
+            // eerste fetch alle rijen en truncates de loop client-side.
+            if (expression.TopCount == null && expression.PageInfo.PageNumber == 0)
             {
                 expression.PageInfo.PageNumber = 1;
             }
@@ -171,12 +175,16 @@ namespace Akzin.Crm.Linq.Fetch
 
                 return value.Attributes.Any() ? value : null;
             }
-            else if (querySource is JoinClause)
+            else if (querySource is JoinClause || querySource is Relinq.Clauses.AdditionalFromClause)
             {
+                // AdditionalFromClause = outer join via DefaultIfEmpty (left outer join).
+                // Zonder match zijn de aliased values null → overslaan; de entity blijft
+                // leeg → GetConvertedEntity levert null (c == null in het resultaat).
                 var attributeValues = entity
                     .Attributes
                     .Where(att => att.Key.StartsWith($"{alias}."))
-                    .Select(x => x.Value).Cast<AliasedValue>();
+                    .Select(x => x.Value).Cast<AliasedValue>()
+                    .Where(av => av.Value != null);
 
                 var idAttributeName = type.GetProperty("Id").GetAttributeName();
                 foreach (var attributeValue in attributeValues)

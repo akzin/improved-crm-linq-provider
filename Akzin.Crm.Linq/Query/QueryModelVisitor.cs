@@ -20,8 +20,10 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Reflection;
 using Akzin.Crm.Linq.Select;
 using Akzin.Crm.Linq.Where;
+using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 using Akzin.Crm.Linq.Relinq;
 using Akzin.Crm.Linq.Relinq.Clauses;
@@ -118,7 +120,7 @@ namespace Akzin.Crm.Linq.Query
             var alias = joinClause.ItemName;
 
             if(outerKeyAttributeAlias.AttributeName == NamingExtensions.SpecialId || innerKeyAttributeAlias.AttributeName == NamingExtensions.SpecialId)
-                throw new NotSupportedException("Id property does not have EntityLogicalNameAttribute");
+                throw new NotSupportedException("Id property does not have EntityLogicalNameAttribute. Generated early-bound proxies must attribute the primary key: [AttributeLogicalName(\"<pk>\")] public override Guid Id { ... }");
 
             var linkEntity = new LinkEntity
             {

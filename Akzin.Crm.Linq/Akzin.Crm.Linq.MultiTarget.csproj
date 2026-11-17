@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Akzin.Crm.Linq — multi-target
+    - net462 : tegen de klassieke SDK (Microsoft.CrmSdk.CoreAssemblies) → plugin/sandbox (ILMerge)
+    - net8.0 : tegen de moderne SDK (Microsoft.PowerPlatform.Dataverse.Client) → externe apps
+    Bron: dezelfde map (../ niet nodig — de csproj staat in Akzin.Crm.Linq zelf).
+    Het oude net452-style csproj blijft als referentie staan.
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net462;net8.0</TargetFrameworks>
+    <AssemblyName>Akzin.Crm.Linq</AssemblyName>
+    <RootNamespace>Akzin.Crm.Linq</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>akzin.snk</AssemblyOriginatorKeyFile>
+    <NoWarn>CS0618;CS0219;CS0169;CS0649;CS0672;CS8019;NU1902;NU1903;NU1901</NoWarn>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+
+    <!-- NuGet -->
+    <PackageId>Akzin.Crm.Linq</PackageId>
+    <Version>1.1.0</Version>
+    <Authors>Akzin</Authors>
+    <Description>Improved Linq Provider for Microsoft Dataverse — net462 (plugins) + net8.0 (outside CRM)</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/akzin/improved-crm-linq-provider</RepositoryUrl>
+    <PackageTags>CRM;LINQ;Dataverse;Dynamics365</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="**/*.cs" Exclude="Properties/AssemblyInfo.cs;obj/**/*.cs;bin/**/*.cs;**/*.nupkg" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net462'">
+    <!-- bouwen op Linux/WSL mogelijk dankzij reference assemblies -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="All" />
+    <!-- klassieke SDK: Microsoft.Xrm.Sdk voor .NET Framework -->
+    <PackageReference Include="Microsoft.CrmSdk.CoreAssemblies" Version="9.0.2.49" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <!-- moderne SDK: Microsoft.Xrm.Sdk voor net6+/net8 -->
+    <PackageReference Include="Microsoft.PowerPlatform.Dataverse.Client" Version="1.2.5" />
+  </ItemGroup>
+
+</Project>

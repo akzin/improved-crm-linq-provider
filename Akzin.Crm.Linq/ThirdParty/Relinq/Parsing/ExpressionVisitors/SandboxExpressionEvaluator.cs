@@ -73,7 +73,7 @@ namespace Akzin.Crm.Linq.Relinq.Parsing.ExpressionVisitors
         case ExpressionType.ArrayIndex:
           return EvaluateBinary ((BinaryExpression) expression);
         default:
-          throw new NotSupportedException ("Sandbox evaluation does not support expression type: " + expression.NodeType);
+          throw new NotSupportedException ("Sandbox evaluation does not support expression type: " + expression.NodeType + " [" + expression.GetType().Name + ": " + expression + "]");
       }
     }
 

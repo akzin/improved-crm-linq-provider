@@ -1,7 +1,7 @@
 ﻿*Akzin.Crm.Linq* is an improved Linq provider for Microsoft CRM, with many additional features over the Microsoft CRM SDK's Linq Provider.
 
 Documentation and news: <https://akzin.com/>. Install the package from
-[NuGet](https://www.nuget.org/packages/Akzin.Crm.Linq):
+[NuGet](https://www.nuget.org/packages/Akzin.Crm.Linq/):
 
 ```
 PM> Install-Package Akzin.Crm.Linq
@@ -67,8 +67,44 @@ var any = q.Any();
 
 ...
 
-Feature Request and Contribution
-===============
+## Builds
+
+The provider builds into two DLLs, depending on which SDK it is built against
+(one project, `Akzin.Crm.Linq.MultiTarget.csproj`, builds both):
+
+| Target | SDK dependency | Use |
+| --- | --- | --- |
+| `net462` | Microsoft.CrmSdk.CoreAssemblies | Dataverse plugins (sandbox); consumed via ILMerge, see below |
+| `net8.0` | Microsoft.PowerPlatform.Dataverse.Client | code outside CRM (services, consoles, integrations) |
+
+Both are attached to GitHub releases (and to CI artifacts on every build).
+
+Consume with a plain `ProjectReference` to `Akzin.Crm.Linq.MultiTarget.csproj`;
+NuGet resolves the flavor that matches your project's target framework.
+
+### ILMerge for plugin code
+
+A sandboxed plugin assembly must be a single strong-named assembly that only relies
+on platform-provided binaries (`Microsoft.Xrm.Sdk`). When your plugin references this
+provider, merge it into the plugin assembly:
+
+```bat
+ilmerge /target:dll /out:MyPlugin.merged.dll /ndebug
+        /keyfile:key.snk
+        /internalize:exclude.txt
+        bin\Release\MyPlugin.dll bin\Release\Akzin.Crm.Linq.dll
+```
+
+- never merge `Microsoft.Xrm.Sdk.dll` — the platform provides it in the sandbox
+- `/internalize` makes merged types `internal`; `exclude.txt` (`Akzin.*`) keeps the
+  public provider API available to your plugin code
+- `/keyfile`: plugin assemblies must be strong-named
+- re.linq is compiled into the provider assembly (`ThirdParty\Relinq` sources);
+  there is no separate `Remotion.Linq.dll`
+- after a code change, re-register the assembly instead of updating its content in
+  place — the sandbox caches the old binary
+
+## Feature Request and Contribution
 
 Feature Requests should be posted on GitHub (or email: to@fik.email). When requesting a feature, try to provide example code.
 

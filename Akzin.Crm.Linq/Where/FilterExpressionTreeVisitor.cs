@@ -149,6 +149,64 @@ namespace Akzin.Crm.Linq.Where
                     Expression.Constant(ToContainsPattern(searchValue)));
                 return expression;
             }
+            else if (expression.Method.DeclaringType == typeof(string) &&
+                     (expression.Method.Name == "StartsWith" || expression.Method.Name == "EndsWith") &&
+                     expression.Method.GetParameters().Length == 1 &&
+                     expression.Method.GetParameters()[0].ParameterType == typeof(string))
+            {
+                var argument = expression.Arguments[0] as ConstantExpression;
+                if (argument == null)
+                    throw new NotSupportedException($"String.{expression.Method.Name} requires a constant search value");
+
+                var searchValue = (string)argument.Value;
+                if (searchValue == null)
+                    throw new ArgumentNullException("value");
+
+                var pattern = expression.Method.Name == "StartsWith"
+                    ? EscapeLikePattern(searchValue) + "%"
+                    : "%" + EscapeLikePattern(searchValue);
+
+                AddCondition(expression.Object, ConditionOperator.Like, Expression.Constant(pattern));
+                return expression;
+            }
+            else if (expression.Method.Name == "Contains" && expression.Method.DeclaringType != typeof(string))
+            {
+                // collection.Contains(item) → ConditionOperator.In
+                // Ondersteunt instance-Contains (1 param) en de statische
+                // Enumerable.Contains-extension (2 params). De collectie mag in een
+                // closure zitten: evalueren via relinq's SandboxExpressionEvaluator
+                // (veilige evaluatie, geen IL-generatie).
+                Expression collectionExpr, itemExpr;
+                if (expression.Method.GetParameters().Length == 1)
+                {
+                    collectionExpr = expression.Object;
+                    itemExpr = expression.Arguments[0];
+                }
+                else if (expression.Method.IsStatic && expression.Method.GetParameters().Length == 2)
+                {
+                    collectionExpr = expression.Arguments[0];
+                    itemExpr = expression.Arguments[1];
+                }
+                else
+                    throw new NotSupportedException("Contains zonder collectie wordt niet ondersteund");
+
+                // closure-referenties reduceren: relinq's partial evaluator laat
+                // soms Convert(op_Implicit(closure))/PartialEvaluationException-nodes
+                // staan; die wikkelen we af tot de kale closure-member, waarna
+                // SandboxExpressionEvaluator veilig kan evalueren (geen IL-generatie)
+                collectionExpr = UnwrapEvaluationNoise(collectionExpr);
+
+                var listValue = Relinq.Parsing.ExpressionVisitors.SandboxExpressionEvaluator.Evaluate(collectionExpr) as System.Collections.IEnumerable;
+                if (listValue == null)
+                    throw new NotSupportedException($"Collection.Contains requires a constant collection. Expression: [{collectionExpr.NodeType}] {collectionExpr}");
+
+                var values = listValue.Cast<object>().Select(v => ConvertConstant(v)).ToList();
+                if (values.Any(v => v == null))
+                    throw new NotSupportedException("Collection.Contains does not support null values");
+
+                AddCondition(itemExpr, ConditionOperator.In, Expression.Constant(values));
+                return expression;
+            }
             else if (expression.Type == typeof(bool))
             {
                 AddCondition(expression, ConditionOperator.Equal, Expression.Constant(true));
@@ -259,17 +317,46 @@ namespace Akzin.Crm.Linq.Where
             throw new NotImplementedException();
         }
 
+        private static Expression UnwrapEvaluationNoise(Expression expression)
+        {
+            while (true)
+            {
+                if (expression is PartialEvaluationExceptionExpression pe)
+                {
+                    expression = pe.EvaluatedExpression;
+                    continue;
+                }
+                if (expression is MethodCallExpression mc &&
+                    mc.Method.Name == "op_Implicit" && mc.Arguments.Count == 1)
+                {
+                    // relinq stopt closure-conversies in op_Implicit-methodcalls
+                    expression = mc.Arguments[0];
+                    continue;
+                }
+                if (expression is UnaryExpression unary &&
+                    (unary.NodeType == ExpressionType.Convert || unary.NodeType == ExpressionType.ConvertChecked || unary.NodeType == ExpressionType.TypeAs))
+                {
+                    expression = unary.Operand;
+                    continue;
+                }
+                return expression;
+            }
+        }
+
         private static string ToContainsPattern(string value)
+        {
+            return "%" + EscapeLikePattern(value) + "%";
+        }
+
+        private static string EscapeLikePattern(string value)
         {
             // QueryExpression does not expose SQL's ESCAPE clause. Dataverse supports
             // SQL-style bracket literals in Like patterns, so escape user wildcards
-            // before adding the wildcards that implement string.Contains.
-            var escaped = value
+            // before adding the wildcards that implement the pattern.
+            return value
                 .Replace("[", "[[]")
                 .Replace("%", "[%]")
                 .Replace("_", "[_]");
-
-            return "%" + escaped + "%";
         }
 
 
